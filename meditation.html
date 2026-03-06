@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Meditation</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300;1,400&family=Share+Tech+Mono&display=swap');
+
+:root {
+  --bg: #060810;
+  --text-dim: rgba(255,255,255,0.18);
+  --text-mid: rgba(255,255,255,0.4);
+  --text: rgba(255,255,255,0.72);
+  --accent: #c8a96e;
+  --accent-dim: rgba(200,169,110,0.35);
+  --mono: 'Share Tech Mono', monospace;
+  --serif: 'Cormorant Garamond', serif;
+}
+
+* { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+
+html, body {
+  width:100%; height:100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--serif);
+  overflow: hidden;
+  user-select: none;
+}
+
+#canvas {
+  position: fixed; inset: 0;
+  width: 100%; height: 100%;
+  z-index: 0;
+}
+
+.vignette {
+  position: fixed; inset: 0; z-index: 1; pointer-events: none;
+  background: radial-gradient(ellipse 70% 60% at 50% 50%, transparent 0%, rgba(6,8,16,0.55) 100%);
+}
+
+.ui {
+  position: fixed; inset: 0; z-index: 2;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  pointer-events: none;
+}
+
+.orb-container {
+  position: relative;
+  width: 200px; height: 200px;
+  display: flex; align-items: center; justify-content: center;
+}
+.orb-ring {
+  position: absolute; width: 100%; height: 100%;
+  border-radius: 50%;
+  border: 1px solid rgba(255,255,255,0.06);
+}
+.orb-arc {
+  position: absolute; inset: 3px;
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--arc-color, rgba(200,169,110,0.5)) var(--arc-deg, 0deg),
+    transparent var(--arc-deg, 0deg)
+  );
+  opacity: 0.6;
+}
+.orb-arc-mask {
+  position: absolute; inset: 14px;
+  border-radius: 50%;
+  background: var(--bg);
+}
+.orb-glow {
+  position: absolute;
+  width: 120px; height: 120px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 36%,
+    rgba(140,180,200,0.25), rgba(40,80,110,0.08) 70%);
+  box-shadow: 0 0 40px rgba(100,160,190,0.1);
+}
+
+.phase-label {
+  margin-top: 28px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 5px;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  min-height: 18px;
+}
+.timer {
+  margin-top: 10px;
+  font-family: var(--mono);
+  font-size: 22px;
+  letter-spacing: 3px;
+  color: rgba(255,255,255,0.14);
+}
+
+.title-bar {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  padding: 16px 20px; z-index: 3;
+  display: flex; justify-content: space-between; align-items: flex-start;
+  pointer-events: none;
+}
+.title-text {
+  font-family: var(--serif);
+  font-size: 11px; font-style: italic;
+  letter-spacing: 2px;
+  color: rgba(255,255,255,0.12);
+}
+.cycle-counter {
+  font-family: var(--mono);
+  font-size: 9px; letter-spacing: 2px;
+  color: rgba(255,255,255,0.1);
+}
+
+.controls {
+  position: fixed;
+  bottom: 0; left: 0; right: 0;
+  padding: 20px 24px calc(20px + env(safe-area-inset-bottom, 0));
+  display: flex; align-items: center; justify-content: space-between;
+  z-index: 10;
+  pointer-events: auto;
+}
+.ctrl-left, .ctrl-right {
+  display: flex; align-items: center; gap: 12px;
+}
+.ctrl-label {
+  font-family: var(--serif);
+  font-size: 11px; font-style: italic;
+  letter-spacing: 1px;
+  color: var(--text-dim);
+}
+
+.start-btn {
+  width: 52px; height: 52px;
+  border-radius: 50%;
+  border: 1px solid rgba(255,255,255,0.1);
+  background: rgba(255,255,255,0.02);
+  color: var(--text-mid);
+  font-size: 16px;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: all 0.4s;
+}
+.start-btn:hover {
+  border-color: var(--accent-dim);
+  color: var(--accent);
+}
+.start-btn.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: 0 0 24px rgba(200,169,110,0.15);
+}
+
+.dur-btns { display: flex; gap: 6px; }
+.dur-btn {
+  padding: 6px 10px;
+  background: transparent;
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 2px;
+  color: var(--text-dim);
+  font-family: var(--mono);
+  font-size: 8px; letter-spacing: 2px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.dur-btn:hover { color: var(--text-mid); border-color: rgba(255,255,255,0.12); }
+.dur-btn.active {
+  border-color: var(--accent-dim);
+  color: var(--accent);
+}
+</style>
+</head>
+<body>
+
+<canvas id="canvas"></canvas>
+<div class="vignette"></div>
+
+<div class="title-bar">
+  <div class="title-text">meditation</div>
+  <div class="cycle-counter" id="cycleCounter"></div>
+</div>
+
+<div class="ui">
+  <div class="orb-container">
+    <div class="orb-ring"></div>
+    <div class="orb-arc" id="orbArc"></div>
+    <div class="orb-arc-mask"></div>
+    <div class="orb-glow" id="orbGlow"></div>
+  </div>
+  <div class="phase-label" id="phaseLabel"></div>
+  <div class="timer" id="timer">00:00</div>
+</div>
+
+<div class="controls">
+  <div class="ctrl-left">
+    <button class="start-btn" id="startBtn">▶</button>
+    <div class="ctrl-label" id="ctrlLabel">begin</div>
+  </div>
+  <div class="ctrl-right">
+    <div class="dur-btns">
+      <button class="dur-btn" data-dur="5">5m</button>
+      <button class="dur-btn active" data-dur="10">10m</button>
+      <button class="dur-btn" data-dur="20">20m</button>
+      <button class="dur-btn" data-dur="0">∞</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════
+// CANVASES
+// ═══════════════════════════════════════
+var canvas = document.getElementById('canvas');
+var ctx = canvas.getContext('2d');
+var W = 0, H = 0;
+
+// Offscreen low-res fractal canvas
+var fracCanvas = document.createElement('canvas');
+var fracCtx = fracCanvas.getContext('2d');
+var FRAC_DIV = 10;
+var FW = 0, FH = 0;
+
+function resize() {
+  W = canvas.width  = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  FW = fracCanvas.width  = Math.ceil(W / FRAC_DIV);
+  FH = fracCanvas.height = Math.ceil(H / FRAC_DIV);
+  initFlames();
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ═══════════════════════════════════════
+// NOISE
+// ═══════════════════════════════════════
+var perm = new Uint8Array(512);
+(function(){
+  var p = []; for(var i=0;i<256;i++) p[i]=i;
+  for(var i=255;i>0;i--){ var j=Math.random()*(i+1)|0; var tmp=p[i]; p[i]=p[j]; p[j]=tmp; }
+  for(var i=0;i<512;i++) perm[i]=p[i&255];
+})();
+
+function fade(t){ return t*t*t*(t*(t*6-15)+10); }
+function lerp(a,b,t){ return a+t*(b-a); }
+
+function grad2(hash,x,y){
+  var h=hash&3;
+  var u=h<2?x:y, v=h<2?y:x;
+  return ((h&1)?-u:u)+((h&2)?-v:v);
+}
+
+function noise2(x,y){
+  var X=Math.floor(x)&255, Y=Math.floor(y)&255;
+  var xf=x-Math.floor(x), yf=y-Math.floor(y);
+  var u=fade(xf), v=fade(yf);
+  var a=perm[X]+Y, b=perm[X+1]+Y;
+  return lerp(
+    lerp(grad2(perm[a],xf,yf),       grad2(perm[b],xf-1,yf),   u),
+    lerp(grad2(perm[a+1],xf,yf-1),   grad2(perm[b+1],xf-1,yf-1),u),
+    v
+  );
+}
+
+function fbm(x,y){
+  var v=0, amp=0.5, freq=1, max=0;
+  for(var i=0;i<3;i++){
+    v+=noise2(x*freq,y*freq)*amp;
+    max+=amp; amp*=0.5; freq*=2.1;
+  }
+  return v/max;
+}
+
+// ═══════════════════════════════════════
+// BREATH
+// ═══════════════════════════════════════
+var INHALE = 6.0, EXHALE = 6.0, CYCLE = 12.0;
+var running = false;
+var sessionStart = 0, breathStart = 0;
+var durMins = 10;
+
+function breath(){
+  if(!running) return 0.35;
+  var e = (Date.now()-breathStart)/1000;
+  var cp = e % CYCLE;
+  if(cp<INHALE){
+    var p=cp/INHALE;
+    return 0.5-0.5*Math.cos(p*Math.PI);
+  } else {
+    var p=(cp-INHALE)/EXHALE;
+    return 0.5+0.5*Math.cos(p*Math.PI);
+  }
+}
+
+function bphase(){
+  if(!running) return 'idle';
+  var cp=((Date.now()-breathStart)/1000)%CYCLE;
+  return cp<INHALE?'inhale':'exhale';
+}
+
+function countdown(){
+  if(!running) return 0;
+  var cp=((Date.now()-breathStart)/1000)%CYCLE;
+  if(cp<INHALE) return Math.ceil(INHALE-cp);
+  return Math.ceil(EXHALE-(cp-INHALE));
+}
+
+function cycles(){
+  if(!running) return 0;
+  return Math.floor(((Date.now()-breathStart)/1000)/CYCLE);
+}
+
+function elapsed(){
+  if(!running) return 0;
+  return (Date.now()-sessionStart)/1000;
+}
+
+// ═══════════════════════════════════════
+// EMBERS
+// ═══════════════════════════════════════
+var NFLAME = 42;
+var flames = [];
+
+function initFlames(){
+  flames = [];
+  for(var i=0;i<NFLAME;i++) flames.push(mkFlame(true));
+}
+
+function mkFlame(init){
+  // Spawn from lower-mid screen so embers drift through the orb zone
+  return {
+    x: W*0.5+(Math.random()-0.5)*W*0.7,
+    y: init? H*0.2+Math.random()*H*0.7 : H*0.62+Math.random()*H*0.4,
+    vx: (Math.random()-0.5)*0.35,
+    vy: -(0.2+Math.random()*0.7),
+    life: 0,
+    maxLife: 200+Math.random()*300,
+    size: 2+Math.random()*5.5,
+    hue: 20+Math.random()*30,
+    wander: (Math.random()-0.5)*0.012,
+  };
+}
+
+// ═══════════════════════════════════════
+// RENDER
+// ═══════════════════════════════════════
+var t = 0;
+
+// Cache DOM refs
+var elOrbGlow = document.getElementById('orbGlow');
+var elOrbArc  = document.getElementById('orbArc');
+var elPhase   = document.getElementById('phaseLabel');
+var elTimer   = document.getElementById('timer');
+var elCycles  = document.getElementById('cycleCounter');
+
+function draw(){
+  t += 0.008;
+  var b = breath();
+  var ph = bphase();
+
+  // ── FRACTAL (low-res offscreen) ──
+  var fi = running ? 0.35+b*0.55 : 0.45+Math.sin(t*0.5)*0.08;
+  var fs = running ? 0.06+b*0.12 : 0.08;
+  var hs = running ? b*15 : 0;
+  var sc = 0.025;
+
+  var img = fracCtx.createImageData(FW, FH);
+  var d = img.data;
+
+  for(var row=0; row<FH; row++){
+    for(var col=0; col<FW; col++){
+      var n  = fbm(col*sc + t*fs, row*sc + t*fs*0.6);
+      var n2 = fbm(col*sc*1.8 - t*0.04, row*sc*1.8 + t*0.03);
+      var v  = (n+n2)*0.5;
+
+      var hue = 190+v*35+hs;
+      var sat = (40+v*50)/100;
+      var lit = (6+v*28*fi)/100;
+      var alp = fi*(0.65+v*0.35);
+
+      // HSL → RGB
+      var C=sat*(1-Math.abs(2*lit-1));
+      var X=C*(1-Math.abs((hue/60)%2-1));
+      var m=lit-C/2;
+      var r,g,bl;
+      var h6=hue/60;
+      if(h6<1){r=C;g=X;bl=0;}
+      else if(h6<2){r=X;g=C;bl=0;}
+      else if(h6<3){r=0;g=C;bl=X;}
+      else if(h6<4){r=0;g=X;bl=C;}
+      else if(h6<5){r=X;g=0;bl=C;}
+      else{r=C;g=0;bl=X;}
+
+      var idx=(row*FW+col)*4;
+      d[idx]  =((r+m)*255)|0;
+      d[idx+1]=((g+m)*255)|0;
+      d[idx+2]=((bl+m)*255)|0;
+      d[idx+3]=(alp*255)|0;
+    }
+  }
+  fracCtx.putImageData(img,0,0);
+
+  // Scale up to main canvas
+  ctx.clearRect(0,0,W,H);
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(fracCanvas, 0, 0, W, H);
+
+  // ── EMBERS ──
+  var eB = running ? 0.5+b*0.7 : 0.6;
+  var eA = running ? 0.6+b*0.5 : 0.7;
+
+  for(var i=0;i<flames.length;i++){
+    var f=flames[i];
+    f.life++;
+    var wn=noise2(f.x*0.01,f.life*0.04)*0.5;
+    f.x+=f.vx+wn+f.wander;
+    f.y+=(running?f.vy*(0.7+b*0.8):f.vy);
+    f.vy-=0.003;
+
+    var lr=f.life/f.maxLife;
+    if(lr>1||f.y<-100){flames[i]=mkFlame(false);continue;}
+
+    var sn=noise2(f.x*0.02,t*3+i);
+    var bs=running?0.85+b*0.3:1;
+    var sz=f.size*(1-lr*0.5)*(0.8+sn*0.4)*bs;
+    var fadeIn=Math.min(lr*6,1);
+    var fadeOut=1-Math.pow(lr,2.2);
+    var a=fadeIn*fadeOut*eA*eB;
+    var lt=92-lr*65;
+    var st=lr<0.3?10+lr*300:100;
+
+    ctx.beginPath();
+    ctx.arc(f.x,f.y,Math.max(0.5,sz),0,6.2832);
+    var gr=ctx.createRadialGradient(f.x,f.y,0,f.x,f.y,sz*1.5);
+    gr.addColorStop(0,'hsla('+f.hue+','+st+'%,'+lt+'%,'+a+')');
+    gr.addColorStop(1,'hsla('+(f.hue+10)+','+st+'%,'+Math.max(0,lt-40)+'%,0)');
+    ctx.fillStyle=gr;
+    ctx.fill();
+  }
+
+  // ── UI ──
+  if(running){
+    var os=0.82+b*0.36;
+    elOrbGlow.style.transform='scale('+os+')';
+    var oa=ph==='inhale'?0.2+b*0.25:0.15+b*0.15;
+    elOrbGlow.style.background='radial-gradient(circle at 40% 36%, rgba(140,190,210,'+oa+'), rgba(40,80,110,0.08) 70%)';
+    elOrbGlow.style.boxShadow='0 0 '+(30+b*30)+'px rgba(100,170,200,'+(0.08+b*0.12)+')';
+
+    var el2=(Date.now()-breathStart)/1000;
+    var cp=el2%CYCLE;
+    var ad;
+    if(ph==='inhale'){
+      ad=(cp/INHALE)*360;
+      elOrbArc.style.setProperty('--arc-color','rgba(160,200,220,0.4)');
+    } else {
+      ad=((cp-INHALE)/EXHALE)*360;
+      elOrbArc.style.setProperty('--arc-color','rgba(200,169,110,0.35)');
+    }
+    elOrbArc.style.setProperty('--arc-deg',ad+'deg');
+
+    var cd=countdown();
+    elPhase.textContent=ph+'  '+cd;
+    elPhase.style.color=ph==='inhale'?'rgba(160,200,220,0.5)':'rgba(200,180,140,0.45)';
+
+    // Detect phase transitions → strike bowls
+    if(ph !== lastPhase && lastPhase !== 'idle'){
+      if(ph === 'inhale') onInhaleStart();
+      else onExhaleStart();
+    }
+    lastPhase = ph;
+
+    var se=elapsed();
+    var mm=Math.floor(se/60), ss=Math.floor(se%60);
+    elTimer.textContent=(mm<10?'0':'')+mm+':'+(ss<10?'0':'')+ss;
+    elTimer.style.color='rgba(255,255,255,0.22)';
+
+    var cy=cycles();
+    elCycles.textContent=cy>0?cy+' cycle'+(cy===1?'':'s'):'';
+
+    if(durMins>0 && se>=durMins*60) endSession();
+  } else {
+    var ip=0.92+Math.sin(t*0.8)*0.04;
+    elOrbGlow.style.transform='scale('+ip+')';
+    elOrbArc.style.setProperty('--arc-deg','0deg');
+    elPhase.textContent='';
+    elTimer.textContent='00:00';
+    elTimer.style.color='rgba(255,255,255,0.14)';
+  }
+
+  requestAnimationFrame(draw);
+}
+
+initFlames();
+requestAnimationFrame(draw);
+
+// ═══════════════════════════════════════
+// SINGING BOWL AUDIO ENGINE
+// ═══════════════════════════════════════
+var audioCtx = null;
+var bowlMaster = null;
+var bowlReverb = null;
+var pinkGain = null;
+var lastPhase = 'idle';
+var bowlInitialized = false;
+
+// Bowl definitions: fundamental freq + inharmonic partial ratios
+// Real singing bowls have slightly detuned partials that create beating
+// Expanded palette across a wide pitch range — all harmonically compatible
+var BOWLS = [
+  { fund: 130,   partials: [1, 2.72, 4.81, 7.26], decay: 10, vol: 0.13 },  // very deep
+  { fund: 174,   partials: [1, 2.71, 4.83, 7.28], decay: 8,  vol: 0.12 },  // deep
+  { fund: 220,   partials: [1, 2.74, 4.90, 7.35], decay: 8,  vol: 0.10 },  // low-mid
+  { fund: 262,   partials: [1, 2.76, 4.95, 7.41], decay: 7,  vol: 0.08 },  // mid
+  { fund: 330,   partials: [1, 2.69, 4.87, 7.30], decay: 6,  vol: 0.07 },  // mid-high
+  { fund: 392,   partials: [1, 2.68, 4.89, 7.33], decay: 5,  vol: 0.06 },  // high
+  { fund: 523,   partials: [1, 2.73, 4.92, 7.38], decay: 4,  vol: 0.045 }, // bright
+];
+
+function initAudio(){
+  if(bowlInitialized) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+  // Master gain
+  bowlMaster = audioCtx.createGain();
+  bowlMaster.gain.value = 1.0;
+
+  // Simple convolution-free reverb using feedback delays
+  var dryGain = audioCtx.createGain();
+  dryGain.gain.value = 0.55;
+
+  var wetGain = audioCtx.createGain();
+  wetGain.gain.value = 0.45;
+
+  // Multi-tap delay reverb
+  var delays = [0.13, 0.23, 0.37, 0.51];
+  var feedbacks = [0.55, 0.50, 0.45, 0.40];
+  var reverbMix = audioCtx.createGain();
+  reverbMix.gain.value = 0.3;
+
+  for(var i=0; i<delays.length; i++){
+    var del = audioCtx.createDelay(1.0);
+    del.delayTime.value = delays[i];
+    var fb = audioCtx.createGain();
+    fb.gain.value = feedbacks[i];
+    var lpf = audioCtx.createBiquadFilter();
+    lpf.type = 'lowpass';
+    lpf.frequency.value = 2500 - i*400;
+
+    bowlMaster.connect(del);
+    del.connect(lpf);
+    lpf.connect(fb);
+    fb.connect(del);
+    lpf.connect(reverbMix);
+  }
+
+  bowlMaster.connect(dryGain);
+  reverbMix.connect(wetGain);
+  dryGain.connect(audioCtx.destination);
+  wetGain.connect(audioCtx.destination);
+
+  // ── Pink noise bed ──
+  // Kellet algorithm: shaped white noise → pink spectrum
+  var rate = audioCtx.sampleRate;
+  var bufSize = rate * 5;
+  var buf = audioCtx.createBuffer(1, bufSize, rate);
+  var data = buf.getChannelData(0);
+  var b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0;
+  for(var i=0;i<bufSize;i++){
+    var w = Math.random()*2-1;
+    b0=0.99886*b0+w*0.0555179;
+    b1=0.99332*b1+w*0.0750759;
+    b2=0.96900*b2+w*0.1538520;
+    b3=0.86650*b3+w*0.3104856;
+    b4=0.55000*b4+w*0.5329522;
+    b5=-0.7616*b5-w*0.0168980;
+    data[i]=(b0+b1+b2+b3+b4+b5+b6+w*0.5362)*0.11;
+    b6=w*0.115926;
+  }
+  var pinkSrc = audioCtx.createBufferSource();
+  pinkSrc.buffer = buf;
+  pinkSrc.loop = true;
+
+  var pinkLpf = audioCtx.createBiquadFilter();
+  pinkLpf.type = 'lowpass';
+  pinkLpf.frequency.value = 2000;
+  pinkLpf.Q.value = 0.4;
+
+  pinkGain = audioCtx.createGain();
+  pinkGain.gain.setValueAtTime(0, audioCtx.currentTime);
+
+  pinkSrc.connect(pinkLpf);
+  pinkLpf.connect(pinkGain);
+  pinkGain.connect(audioCtx.destination);
+  pinkSrc.start(0);
+
+  bowlInitialized = true;
+}
+
+function strikeBowl(bowlIdx, intensity){
+  if(!audioCtx || !bowlMaster) return;
+  var bowl = BOWLS[bowlIdx];
+  var now = audioCtx.currentTime;
+  var vol = bowl.vol * (intensity || 1.0);
+
+  for(var i=0; i<bowl.partials.length; i++){
+    var freq = bowl.fund * bowl.partials[i];
+    // Slight random detune for organic shimmer (±1.5 Hz)
+    freq += (Math.random()-0.5)*3;
+
+    var osc = audioCtx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+
+    var gain = audioCtx.createGain();
+    // Higher partials decay faster and are quieter
+    var partialVol = vol / (1 + i*0.8);
+    var partialDecay = bowl.decay / (1 + i*0.4);
+
+    // Sharp attack, long exponential decay — the singing bowl envelope
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(partialVol, now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + partialDecay);
+
+    osc.connect(gain);
+    gain.connect(bowlMaster);
+    osc.start(now);
+    osc.stop(now + partialDecay + 0.1);
+  }
+}
+
+// ── Dynamic strike patterns ──
+// Each breath transition picks from a pool of gestures so it never repeats predictably
+var lastInhaleBowl = -1;
+var lastExhaleBowl = -1;
+
+function pickBowl(low, high, avoid){
+  // Pick a random bowl index in range, avoiding the last one used
+  var choice;
+  var attempts = 0;
+  do {
+    choice = low + Math.floor(Math.random() * (high - low + 1));
+    attempts++;
+  } while(choice === avoid && attempts < 8);
+  return choice;
+}
+
+function onInhaleStart(){
+  // Inhale: always has a deep/low bowl, sometimes paired with a higher one
+  var primary = pickBowl(0, 2, lastInhaleBowl); // deep range
+  lastInhaleBowl = primary;
+  var intensity = 0.7 + Math.random() * 0.3;
+  strikeBowl(primary, intensity);
+
+  // ~60% chance of a delayed companion bowl from mid-high range
+  if(Math.random() < 0.6){
+    var companion = pickBowl(4, 6, -1);
+    var delay = 200 + Math.random() * 400; // 200–600ms stagger
+    var compIntensity = 0.3 + Math.random() * 0.3;
+    setTimeout(function(){ strikeBowl(companion, compIntensity); }, delay);
+  }
+
+  // ~20% chance of a third very quiet bowl for shimmer
+  if(Math.random() < 0.2){
+    var shimmer = pickBowl(5, 6, -1);
+    var shimDelay = 500 + Math.random() * 600;
+    setTimeout(function(){ strikeBowl(shimmer, 0.15 + Math.random() * 0.15); }, shimDelay);
+  }
+}
+
+function onExhaleStart(){
+  // Exhale: mid-range primary, gentler overall
+  var primary = pickBowl(2, 4, lastExhaleBowl); // mid range
+  lastExhaleBowl = primary;
+  var intensity = 0.5 + Math.random() * 0.3;
+  strikeBowl(primary, intensity);
+
+  // ~40% chance of a deep undertone
+  if(Math.random() < 0.4){
+    var undertone = pickBowl(0, 1, -1);
+    var delay = 300 + Math.random() * 500;
+    setTimeout(function(){ strikeBowl(undertone, 0.25 + Math.random() * 0.2); }, delay);
+  }
+
+  // ~25% chance of a high bell-like accent
+  if(Math.random() < 0.25){
+    var accent = pickBowl(5, 6, -1);
+    var accDelay = 150 + Math.random() * 350;
+    setTimeout(function(){ strikeBowl(accent, 0.15 + Math.random() * 0.15); }, accDelay);
+  }
+}
+
+// ═══════════════════════════════════════
+// CONTROLS
+// ═══════════════════════════════════════
+function startSession(){
+  running = true;
+  sessionStart = Date.now();
+  breathStart  = Date.now();
+  lastPhase = 'inhale';
+  initAudio();
+  if(audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  // Fade pink noise in
+  if(audioCtx && pinkGain){
+    var now = audioCtx.currentTime;
+    pinkGain.gain.cancelScheduledValues(now);
+    pinkGain.gain.setValueAtTime(0, now);
+    pinkGain.gain.linearRampToValueAtTime(0.018, now + 4);
+  }
+  // Slight delay on first bowl strike so audio context is fully active
+  setTimeout(function(){ onInhaleStart(); }, 150);
+  document.getElementById('startBtn').textContent = '■';
+  document.getElementById('startBtn').classList.add('active');
+  document.getElementById('ctrlLabel').textContent = 'stop';
+}
+
+function endSession(){
+  running = false;
+  // Fade out pink noise
+  if(audioCtx && pinkGain){
+    var now = audioCtx.currentTime;
+    pinkGain.gain.cancelScheduledValues(now);
+    pinkGain.gain.setValueAtTime(pinkGain.gain.value, now);
+    pinkGain.gain.linearRampToValueAtTime(0, now + 3);
+  }
+  document.getElementById('startBtn').textContent = '▶';
+  document.getElementById('startBtn').classList.remove('active');
+  document.getElementById('ctrlLabel').textContent = 'begin';
+  elPhase.textContent = '';
+  elCycles.textContent = '';
+}
+
+function toggleSession(){
+  if(running) endSession(); else startSession();
+}
+
+function setDuration(mins){
+  durMins = mins;
+  var btns = document.querySelectorAll('.dur-btn');
+  for(var i=0;i<btns.length;i++){
+    btns[i].classList.toggle('active', parseInt(btns[i].getAttribute('data-dur'))===mins);
+  }
+}
+
+// ═══════════════════════════════════════
+// EVENT LISTENERS
+// ═══════════════════════════════════════
+document.getElementById('startBtn').addEventListener('click', function(e){
+  e.preventDefault();
+  toggleSession();
+});
+
+var durBtns = document.querySelectorAll('.dur-btn');
+for(var i=0;i<durBtns.length;i++){
+  durBtns[i].addEventListener('click', function(e){
+    e.preventDefault();
+    setDuration(parseInt(this.getAttribute('data-dur')));
+  });
+}
+
+setDuration(10);
+</script>
+</body>
+</html>
